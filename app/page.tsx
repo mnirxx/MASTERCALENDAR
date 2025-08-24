@@ -1,9 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import React from 'react'
+import { createPortal } from 'react-dom'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
-// Mock Data
-const mockClients = [
+// Initial Mock Data
+const initialMockClients = [
   {
     id: 'client-1',
     name: 'Acme Corp',
@@ -149,7 +156,7 @@ const formatDate = (dateStr: string) => {
 }
 
 
-const getUpcomingPosts = (posts: any[], dayOffset: number) => {
+const getUpcomingPosts = (posts: any[], dayOffset: number, clients: any[] = []) => {
   const today = new Date()
   const targetDate = new Date(today)
   targetDate.setDate(today.getDate() + dayOffset)
@@ -159,7 +166,7 @@ const getUpcomingPosts = (posts: any[], dayOffset: number) => {
     .filter(post => post.date === dateStr)
     .map(post => ({
       ...post,
-      clientName: mockClients.find(c => c.id === post.clientId)?.name || 'Unknown'
+      clientName: clients?.find(c => c.id === post.clientId)?.name || 'Unknown'
     }))
 }
 
@@ -196,6 +203,289 @@ const getLastPostDate = (clientId: string, posts: any[]) => {
   const year = String(lastPostDate.getFullYear()).slice(-2)
   
   return `${day}/${month}/${year}`
+}
+
+// Modal Components
+const AddClientModal = ({ isOpen, onClose, onAddClient }: { isOpen: boolean, onClose: () => void, onAddClient: (client: any) => void }) => {
+  const [clientName, setClientName] = useState('')
+  const [spreadsheetUrl, setSpreadsheetUrl] = useState('')
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!clientName.trim()) return
+
+    const newClient = {
+      id: `client-${Date.now()}`,
+      name: clientName.trim(),
+      spreadsheetUrl: spreadsheetUrl.trim(),
+      isActive: true
+    }
+
+    onAddClient(newClient)
+    setClientName('')
+    setSpreadsheetUrl('')
+    onClose()
+  }
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add New Client</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Client Name *</label>
+              <input
+                type="text"
+                value={clientName}
+                onChange={(e) => setClientName(e.target.value)}
+                className="w-full border border-primary-900/20 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-900/20 focus:border-primary-900"
+                placeholder="Enter client name"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Spreadsheet URL (Optional)</label>
+              <input
+                type="url"
+                value={spreadsheetUrl}
+                onChange={(e) => setSpreadsheetUrl(e.target.value)}
+                className="w-full border border-primary-900/20 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-900/20 focus:border-primary-900"
+                placeholder="https://sheets.google.com/..."
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit">
+              Add Client
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const AddPostModal = ({ isOpen, onClose, onAddPost, selectedDate, selectedClientId }: { isOpen: boolean, onClose: () => void, onAddPost: (post: any) => void, selectedDate: string, selectedClientId: string }) => {
+  const [postTitle, setPostTitle] = useState('')
+  const [status, setStatus] = useState('scheduled')
+  const [priority, setPriority] = useState('none')
+  const [notes, setNotes] = useState('')
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!postTitle.trim()) return
+
+    const newPost = {
+      id: `post-${Date.now()}`,
+      clientId: selectedClientId,
+      title: postTitle.trim(),
+      status,
+      priority,
+      notes: notes.trim(),
+      date: selectedDate
+    }
+
+    onAddPost(newPost)
+    setPostTitle('')
+    setStatus('scheduled')
+    setPriority('none')
+    setNotes('')
+    onClose()
+  }
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add New Post</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Post Title *</label>
+              <input
+                type="text"
+                value={postTitle}
+                onChange={(e) => setPostTitle(e.target.value)}
+                className="w-full border border-primary-900/20 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-900/20 focus:border-primary-900"
+                placeholder="Enter post title"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="scheduled">Scheduled</SelectItem>
+                  <SelectItem value="assigned">Assigned</SelectItem>
+                  <SelectItem value="incomplete">Incomplete</SelectItem>
+                  <SelectItem value="done">Done</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Priority</label>
+              <Select value={priority} onValueChange={setPriority}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None</SelectItem>
+                  <SelectItem value="red">🔴 Red</SelectItem>
+                  <SelectItem value="orange">🟠 Orange</SelectItem>
+                  <SelectItem value="yellow">🟡 Yellow</SelectItem>
+                  <SelectItem value="blue">🔵 Blue</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Notes (Optional)</label>
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full border border-primary-900/20 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-900/20 focus:border-primary-900"
+                rows={3}
+                placeholder="Add any notes..."
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit">
+              Add Post
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const EditPostModal = ({ isOpen, onClose, onUpdatePost, onDeletePost, post }: { isOpen: boolean, onClose: () => void, onUpdatePost: (post: any) => void, onDeletePost: (postId: string) => void, post: any }) => {
+  const [postTitle, setPostTitle] = useState('')
+  const [status, setStatus] = useState('scheduled')
+  const [priority, setPriority] = useState('none')
+  const [notes, setNotes] = useState('')
+
+  useEffect(() => {
+    if (post) {
+      setPostTitle(post.title || '')
+      setStatus(post.status || 'scheduled')
+      setPriority(post.priority || 'none')
+      setNotes(post.notes || '')
+    }
+  }, [post])
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!postTitle.trim()) return
+
+    const updatedPost = {
+      ...post,
+      title: postTitle.trim(),
+      status,
+      priority,
+      notes: notes.trim()
+    }
+
+    onUpdatePost(updatedPost)
+    onClose()
+  }
+
+  const handleDelete = () => {
+    if (window.confirm('Are you sure you want to delete this post?')) {
+      onDeletePost(post.id)
+      onClose()
+    }
+  }
+
+  return (
+    <Dialog open={isOpen && !!post} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Edit Post</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Post Title *</label>
+              <input
+                type="text"
+                value={postTitle}
+                onChange={(e) => setPostTitle(e.target.value)}
+                className="w-full border border-primary-900/20 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-900/20 focus:border-primary-900"
+                placeholder="Enter post title"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="scheduled">Scheduled</SelectItem>
+                  <SelectItem value="assigned">Assigned</SelectItem>
+                  <SelectItem value="incomplete">Incomplete</SelectItem>
+                  <SelectItem value="done">Done</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Priority</label>
+              <Select value={priority} onValueChange={setPriority}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None</SelectItem>
+                  <SelectItem value="red">🔴 Red</SelectItem>
+                  <SelectItem value="orange">🟠 Orange</SelectItem>
+                  <SelectItem value="yellow">🟡 Yellow</SelectItem>
+                  <SelectItem value="blue">🔵 Blue</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Notes (Optional)</label>
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full border border-primary-900/20 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-900/20 focus:border-primary-900"
+                rows={3}
+                placeholder="Add any notes..."
+              />
+            </div>
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button type="button" variant="destructive" onClick={handleDelete} className="w-full sm:w-auto">
+              Delete Post
+            </Button>
+            <div className="flex space-x-2 w-full sm:w-auto">
+              <Button type="button" variant="outline" onClick={onClose} className="flex-1 sm:flex-initial">
+                Cancel
+              </Button>
+              <Button type="submit" className="flex-1 sm:flex-initial">
+                Update Post
+              </Button>
+            </div>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 // Components  
@@ -289,72 +579,367 @@ const NotesTooltip = ({ post, onNotesChange }: { post: any, onNotesChange: (post
   )
 }
 
-const PostCard = ({ post, onStatusChange, onPriorityChange, onNotesChange }: { post: any, onStatusChange: (postId: string, status: string) => void, onPriorityChange: (postId: string, priority: string) => void, onNotesChange: (postId: string, notes: string) => void }) => (
-  <div className="post-card">
-    <div className={`priority-bar ${getPriorityColor(post.priority)}`} />
-    <div className="pl-2 w-full">
-      <div className="text-sm font-medium text-gray-900 truncate mb-1">
-        {post.title}
-      </div>
-      
-      {/* Status Row */}
-      <div className="mb-1">
-        <select 
-          value={post.status}
-          onChange={(e) => onStatusChange(post.id, e.target.value)}
-          className={`responsive-select capitalize ${getStatusColor(post.status)} w-full`}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <option value="scheduled">Scheduled</option>
-          <option value="done">Done</option>
-          <option value="assigned">Assigned</option>
-          <option value="incomplete">Incomplete</option>
-        </select>
-      </div>
+const ColorDropdown = ({ post, onPriorityChange, onNotesChange }: { post: any, onPriorityChange: (postId: string, priority: string) => void, onNotesChange: (postId: string, notes: string) => void }) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [isEditingNotes, setIsEditingNotes] = useState(false)
+  const [noteText, setNoteText] = useState(post.notes || '')
+  const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 })
+  const buttonRef = React.useRef<HTMLButtonElement>(null)
 
-      {/* Color Row */}
-      {post.priority !== 'none' && (
-        <div className="mb-1">
-          <select
-            value={post.priority}
-            onChange={(e) => onPriorityChange(post.id, e.target.value)}
-            className="responsive-select w-full"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <option value="none">None</option>
-            <option value="red">🔴 Red</option>
-            <option value="orange">🟠 Orange</option>
-            <option value="yellow">🟡 Yellow</option>
-            <option value="blue">🔵 Blue</option>
-          </select>
-        </div>
-      )}
-      {post.priority === 'none' && (
-        <button 
-          onClick={(e) => {
-            e.stopPropagation()
-            onPriorityChange(post.id, 'red')
+  const handleNoteSave = () => {
+    onNotesChange(post.id, noteText)
+    setIsEditingNotes(false)
+    setIsOpen(false)
+  }
+
+  const handleNoteCancel = () => {
+    setNoteText(post.notes || '')
+    setIsEditingNotes(false)
+  }
+
+  const handleColorChange = (color: string) => {
+    onPriorityChange(post.id, color)
+    if (!isEditingNotes) {
+      setIsOpen(false)
+    }
+  }
+
+  const handleToggleDropdown = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (!isOpen && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect()
+      setDropdownPosition({
+        top: rect.bottom + 4,
+        left: rect.left
+      })
+    }
+    setIsOpen(!isOpen)
+  }
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Element
+      if (isOpen && !target.closest('.color-dropdown-panel') && !target.closest('button[data-dropdown-trigger]')) {
+        setIsOpen(false)
+        setIsEditingNotes(false)
+      }
+    }
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside)
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside)
+      }
+    }
+  }, [isOpen])
+
+  return (
+    <div className="relative mb-1">
+      <button
+        ref={buttonRef}
+        data-dropdown-trigger
+        onClick={handleToggleDropdown}
+        className={`${post.priority !== 'none' ? 'responsive-select w-full text-left' : 'text-xs text-gray-400 hover:text-primary-900'}`}
+      >
+        {post.priority === 'none' && '+ Colour / Note'}
+        {post.priority === 'red' && '🔴 Red'}
+        {post.priority === 'orange' && '🟠 Orange'}
+        {post.priority === 'yellow' && '🟡 Yellow'}
+        {post.priority === 'blue' && '🔵 Blue'}
+      </button>
+
+      {isOpen && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed bg-white border border-primary-900/20 rounded-md shadow-lg min-w-48 p-2 color-dropdown-panel"
+          style={{
+            top: `${dropdownPosition.top}px`,
+            left: `${dropdownPosition.left}px`,
+            zIndex: 99999
           }}
-          className="text-xs text-gray-400 hover:text-primary-900 mb-1"
         >
-          + Color
-        </button>
-      )}
+          {/* Color Section */}
+          <div className="mb-3">
+            <label className="text-xs text-gray-600 mb-1 block">Priority Color</label>
+            <div className="space-y-1">
+              {['none', 'red', 'orange', 'yellow', 'blue'].map(color => (
+                <button
+                  key={color}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleColorChange(color)
+                  }}
+                  className={`w-full text-left text-xs px-2 py-1 rounded hover:bg-gray-100 ${
+                    post.priority === color ? 'bg-primary-100' : ''
+                  }`}
+                >
+                  {color === 'none' && 'None'}
+                  {color === 'red' && '🔴 Red'}
+                  {color === 'orange' && '🟠 Orange'}
+                  {color === 'yellow' && '🟡 Yellow'}
+                  {color === 'blue' && '🔵 Blue'}
+                </button>
+              ))}
+            </div>
+          </div>
 
-      {/* Notes Row */}
-      <div className="mt-2">
-        <NotesTooltip post={post} onNotesChange={onNotesChange} />
+          {/* Notes Section */}
+          <div>
+            <label className="text-xs text-gray-600 mb-1 block">Notes</label>
+            {!isEditingNotes ? (
+              <div>
+                {post.notes ? (
+                  <div className="text-xs text-gray-700 bg-gray-50 p-2 rounded mb-2 max-h-20 overflow-y-auto">
+                    {post.notes}
+                  </div>
+                ) : (
+                  <div className="text-xs text-gray-400 italic mb-2">No notes</div>
+                )}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setIsEditingNotes(true)
+                  }}
+                  className="text-xs text-primary-900 hover:underline"
+                >
+                  {post.notes ? 'Edit Note' : 'Add Note'}
+                </button>
+              </div>
+            ) : (
+              <div>
+                <textarea
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  className="w-full text-xs border border-gray-300 rounded p-1 resize-none mb-2"
+                  rows={3}
+                  placeholder="Add a note..."
+                  onClick={(e) => e.stopPropagation()}
+                />
+                <div className="flex justify-end space-x-1">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleNoteCancel()
+                    }}
+                    className="text-xs px-2 py-1 text-gray-500 hover:text-gray-700"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleNoteSave()
+                    }}
+                    className="text-xs px-2 py-1 bg-primary-900 text-white rounded hover:bg-primary-900/90"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+          
+          {/* Close button */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsOpen(false)
+              setIsEditingNotes(false)
+            }}
+            className="absolute top-1 right-1 text-gray-400 hover:text-gray-600 text-lg leading-none"
+          >
+            ×
+          </button>
+        </div>,
+        document.body
+      )}
+    </div>
+  )
+}
+
+const StatusDropdown = ({ post, onStatusChange }: { post: any, onStatusChange: (postId: string, status: string) => void }) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 })
+  const buttonRef = React.useRef<HTMLButtonElement>(null)
+
+  const handleToggleDropdown = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (!isOpen && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect()
+      setDropdownPosition({
+        top: rect.bottom + 4,
+        left: rect.left
+      })
+    }
+    setIsOpen(!isOpen)
+  }
+
+  const handleStatusChange = (status: string) => {
+    onStatusChange(post.id, status)
+    setIsOpen(false)
+  }
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Element
+      if (isOpen && !target.closest('.status-dropdown-panel') && !target.closest('button[data-status-trigger]')) {
+        setIsOpen(false)
+      }
+    }
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside)
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside)
+      }
+    }
+  }, [isOpen])
+
+  const getStatusText = (status: string) => {
+    return status.charAt(0).toUpperCase() + status.slice(1)
+  }
+
+  return (
+    <div className="relative mb-1">
+      <button
+        ref={buttonRef}
+        data-status-trigger
+        onClick={handleToggleDropdown}
+        className={`responsive-select w-full text-left capitalize ${getStatusColor(post.status)}`}
+      >
+        {getStatusText(post.status)}
+      </button>
+
+      {isOpen && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed bg-white border border-primary-900/20 rounded-md shadow-lg min-w-48 p-2 status-dropdown-panel"
+          style={{
+            top: `${dropdownPosition.top}px`,
+            left: `${dropdownPosition.left}px`,
+            zIndex: 99999
+          }}
+        >
+          {/* Status Section */}
+          <div>
+            <label className="text-xs text-gray-600 mb-1 block">Status</label>
+            <div className="space-y-1">
+              {['scheduled', 'done', 'assigned', 'incomplete'].map(status => (
+                <button
+                  key={status}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleStatusChange(status)
+                  }}
+                  className={`w-full text-left text-xs px-2 py-1 rounded hover:bg-gray-100 capitalize ${getStatusColor(status)} ${
+                    post.status === status ? 'bg-primary-100' : ''
+                  }`}
+                >
+                  {getStatusText(status)}
+                </button>
+              ))}
+            </div>
+          </div>
+          
+          {/* Close button */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsOpen(false)
+            }}
+            className="absolute top-1 right-1 text-gray-400 hover:text-gray-600 text-lg leading-none"
+          >
+            ×
+          </button>
+        </div>,
+        document.body
+      )}
+    </div>
+  )
+}
+
+const PostCard = ({ post, onStatusChange, onPriorityChange, onNotesChange, onEditPost, onDragStart }: { post: any, onStatusChange: (postId: string, status: string) => void, onPriorityChange: (postId: string, priority: string) => void, onNotesChange: (postId: string, notes: string) => void, onEditPost: (post: any) => void, onDragStart?: (post: any) => void }) => {
+  
+  const handleDragStart = (e: React.DragEvent) => {
+    e.dataTransfer.setData('text/plain', JSON.stringify(post))
+    e.dataTransfer.effectAllowed = 'move'
+    if (onDragStart) {
+      onDragStart(post)
+    }
+  }
+
+  const handleClick = (e: React.MouseEvent) => {
+    // Prevent click when dragging
+    if ((e.target as HTMLElement).closest('[data-dropdown-trigger], [data-status-trigger], .color-dropdown-panel, .status-dropdown-panel')) {
+      return
+    }
+    onEditPost(post)
+  }
+
+  return (
+    <div 
+      className="post-card cursor-move hover:shadow-md transition-shadow select-none"
+      draggable
+      onDragStart={handleDragStart}
+      onClick={handleClick}
+    >
+      <div className={`priority-bar ${getPriorityColor(post.priority)}`} />
+      <div className="pl-2 w-full">
+        <div className="text-sm font-medium text-gray-900 truncate mb-1">
+          {post.title}
+        </div>
+        
+        {/* Status Dropdown */}
+        <StatusDropdown 
+          post={post} 
+          onStatusChange={onStatusChange} 
+        />
+
+        {/* Color/Notes Dropdown */}
+        <ColorDropdown 
+          post={post} 
+          onPriorityChange={onPriorityChange} 
+          onNotesChange={onNotesChange} 
+        />
+
+        {/* Show actual note content in grey if notes exist */}
+        {post.notes && (
+          <div className="mt-1">
+            <div className="text-xs text-gray-400 truncate">{post.notes}</div>
+          </div>
+        )}
       </div>
     </div>
-  </div>
-)
+  )
+}
 
-const ClientRowTimeline = ({ client, weekDates, posts, onStatusChange, onPriorityChange, onNotesChange }: { client: any, weekDates: string[], posts: any[], onStatusChange: (postId: string, status: string) => void, onPriorityChange: (postId: string, priority: string) => void, onNotesChange: (postId: string, notes: string) => void }) => {
+const ClientRowTimeline = ({ client, weekDates, posts, onStatusChange, onPriorityChange, onNotesChange, onEditPost, onAddPost, onMovePost, draggedPost }: { client: any, weekDates: string[], posts: any[], onStatusChange: (postId: string, status: string) => void, onPriorityChange: (postId: string, priority: string) => void, onNotesChange: (postId: string, notes: string) => void, onEditPost: (post: any) => void, onAddPost: (date: string, clientId: string) => void, onMovePost: (postId: string, newDate: string, newClientId: string) => void, draggedPost: any }) => {
   const getPostsForDay = (clientId: string, date: string) => {
     return posts.filter(post => post.clientId === clientId && post.date === date)
   }
   
   const lastPostDate = getLastPostDate(client.id, posts)
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+  }
+
+  const handleDrop = (e: React.DragEvent, date: string) => {
+    e.preventDefault()
+    try {
+      const postData = JSON.parse(e.dataTransfer.getData('text/plain'))
+      if (postData && postData.id) {
+        onMovePost(postData.id, date, client.id)
+      }
+    } catch (error) {
+      console.error('Error parsing dropped post data:', error)
+    }
+  }
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault()
+  }
   
   return (
     <div className="client-row">
@@ -367,6 +952,8 @@ const ClientRowTimeline = ({ client, weekDates, posts, onStatusChange, onPriorit
               target="_blank" 
               rel="noopener noreferrer"
               className="text-primary-900 hover:text-primary-900/70"
+              onClick={(e) => e.stopPropagation()}
+              title="Open spreadsheet"
             >
               🔗
             </a>
@@ -376,16 +963,39 @@ const ClientRowTimeline = ({ client, weekDates, posts, onStatusChange, onPriorit
           Last post: {lastPostDate || 'None'}
         </div>
       </div>
-      {weekDates.map(date => (
-        <div key={date} className="day-slot">
-          {getPostsForDay(client.id, date).map(post => (
-            <PostCard key={post.id} post={post} onStatusChange={onStatusChange} onPriorityChange={onPriorityChange} onNotesChange={onNotesChange} />
-          ))}
-          <button className="w-full text-xs text-gray-400 hover:text-primary-900 mt-1">
-            + Add Post
-          </button>
-        </div>
-      ))}
+      {weekDates.map(date => {
+        const dayPosts = getPostsForDay(client.id, date)
+        const isDragTarget = draggedPost && (draggedPost.date !== date || draggedPost.clientId !== client.id)
+        
+        return (
+          <div 
+            key={date} 
+            className={`day-slot transition-colors ${isDragTarget ? 'bg-primary-100 border-primary-500' : ''}`}
+            onDragOver={handleDragOver}
+            onDrop={(e) => handleDrop(e, date)}
+            onDragEnter={handleDragEnter}
+          >
+            {dayPosts.map(post => (
+              <PostCard 
+                key={post.id} 
+                post={post} 
+                onStatusChange={onStatusChange} 
+                onPriorityChange={onPriorityChange} 
+                onNotesChange={onNotesChange} 
+                onEditPost={onEditPost}
+              />
+            ))}
+            <Button 
+              variant="ghost"
+              size="sm"
+              className="w-full text-xs mt-1 h-6 text-gray-400 hover:text-primary-900"
+              onClick={() => onAddPost(date, client.id)}
+            >
+              + Add Post
+            </Button>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -406,14 +1016,21 @@ const ClientRowMonth = ({ client, monthDates, posts, onNotesChange }: { client: 
         <div className="flex items-center space-x-2 mb-1">
           <span className="font-medium text-primary-900">{client.name}</span>
           {client.spreadsheetUrl && (
-            <a 
-              href={client.spreadsheetUrl} 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="text-primary-900 hover:text-primary-900/70"
-            >
-              🔗
-            </a>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <a 
+                  href={client.spreadsheetUrl} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-primary-900 hover:text-primary-900/70 inline-block"
+                >
+                  🔗
+                </a>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Open spreadsheet</p>
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
         <div className="text-xs text-gray-500">
@@ -472,18 +1089,24 @@ const ClientRowMonth = ({ client, monthDates, posts, onNotesChange }: { client: 
 }
 
 const UpcomingPostCard = ({ post }: { post: any }) => (
-  <div className="bg-white border border-primary-900/20 rounded-md p-2 mb-2">
-    <div className="flex items-start space-x-2">
-      <div className={`priority-bar w-1 h-full rounded-full ${getPriorityColor(post.priority)}`} />
-      <div className="flex-1">
+  <div className="bg-white border border-primary-900/20 rounded-md p-3 mb-2 hover:shadow-md transition-shadow">
+    <div className="flex items-start space-x-3">
+      <div className={`w-1 h-full rounded-full ${getPriorityColor(post.priority)}`} />
+      <div className="flex-1 space-y-2">
         <div className="text-sm font-medium text-gray-900">
           {post.clientName} - {post.title}
         </div>
-        <div className={`text-xs capitalize ${getStatusColor(post.status)}`}>
-          Status: {post.status}
-        </div>
+        <Badge 
+          variant={post.status as 'done' | 'assigned' | 'incomplete' | 'scheduled'}
+          className="text-xs"
+        >
+          {post.status.charAt(0).toUpperCase() + post.status.slice(1)}
+        </Badge>
         {post.notes && (
-          <div className="text-xs text-gray-500 mt-1">📝</div>
+          <div className="flex items-center text-xs text-gray-500">
+            <span className="mr-1">📝</span>
+            <span className="truncate">{post.notes}</span>
+          </div>
         )}
       </div>
     </div>
@@ -494,12 +1117,63 @@ export default function HomePage() {
   const [viewMode, setViewMode] = useState<'all' | 'one'>('all')
   const [selectedClientId, setSelectedClientId] = useState<string>('')
   const [calendarView, setCalendarView] = useState<'timeline' | 'month'>('timeline')
+  const [clients, setClients] = useState(initialMockClients)
   const [posts, setPosts] = useState(() => createMockPosts())
+  
+  // Modal states
+  const [showAddClientModal, setShowAddClientModal] = useState(false)
+  const [showAddPostModal, setShowAddPostModal] = useState(false)
+  const [showEditPostModal, setShowEditPostModal] = useState(false)
+  const [selectedPostForEdit, setSelectedPostForEdit] = useState(null)
+  const [selectedDateForPost, setSelectedDateForPost] = useState('')
+  const [selectedClientForPost, setSelectedClientForPost] = useState('')
+  const [draggedPost, setDraggedPost] = useState(null)
   
   const weekDates = getCurrentWeekDates()
   const monthData = getCurrentMonthDates()
   
-  const filteredClients = viewMode === 'all' ? mockClients : mockClients.filter(c => c.id === selectedClientId)
+  const filteredClients = viewMode === 'all' ? clients : clients.filter(c => c.id === selectedClientId)
+  
+  // CRUD Operations
+  const handleAddClient = (newClient: any) => {
+    setClients(prev => [...prev, newClient])
+  }
+  
+  const handleAddPost = (newPost: any) => {
+    setPosts(prev => [...prev, newPost])
+  }
+  
+  const handleUpdatePost = (updatedPost: any) => {
+    setPosts(prev => prev.map(post => post.id === updatedPost.id ? updatedPost : post))
+  }
+  
+  const handleDeletePost = (postId: string) => {
+    setPosts(prev => prev.filter(post => post.id !== postId))
+  }
+  
+  const handleEditPost = (post: any) => {
+    setSelectedPostForEdit(post)
+    setShowEditPostModal(true)
+  }
+  
+  const handleAddPostToDate = (date: string, clientId: string) => {
+    setSelectedDateForPost(date)
+    setSelectedClientForPost(clientId)
+    setShowAddPostModal(true)
+  }
+
+  const handleMovePost = (postId: string, newDate: string, newClientId: string) => {
+    setPosts(prev => prev.map(post => 
+      post.id === postId 
+        ? { ...post, date: newDate, clientId: newClientId }
+        : post
+    ))
+    setDraggedPost(null)
+  }
+
+  const handleDragStart = (post: any) => {
+    setDraggedPost(post)
+  }
   
   const handleStatusChange = (postId: string, status: string) => {
     setPosts(prev => prev.map(post => 
@@ -519,9 +1193,9 @@ export default function HomePage() {
     ))
   }
   
-  const todayPosts = getUpcomingPosts(posts, 0)
-  const tomorrowPosts = getUpcomingPosts(posts, 1) 
-  const dayAfterPosts = getUpcomingPosts(posts, 2)
+  const todayPosts = getUpcomingPosts(posts, 0, clients)
+  const tomorrowPosts = getUpcomingPosts(posts, 1, clients) 
+  const dayAfterPosts = getUpcomingPosts(posts, 2, clients)
 
   return (
     <div className="min-h-screen bg-primary-50">
@@ -546,13 +1220,16 @@ export default function HomePage() {
                   className="border border-primary-900/20 rounded-md px-3 py-1"
                 >
                   <option value="">Select Client...</option>
-                  {mockClients.map(client => (
+                  {clients.map(client => (
                     <option key={client.id} value={client.id}>{client.name}</option>
                   ))}
                 </select>
               )}
             </div>
-            <button className="bg-primary-900 text-white px-4 py-2 rounded-md hover:bg-primary-900/90">
+            <button 
+              className="bg-primary-900 text-white px-4 py-2 rounded-md hover:bg-primary-900/90"
+              onClick={() => setShowAddClientModal(true)}
+            >
               + Client
             </button>
           </div>
@@ -576,34 +1253,28 @@ export default function HomePage() {
             />
           </div>
           
-          <div className="flex items-center space-x-2">
-            <button
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
               onClick={() => setCalendarView('timeline')}
-              className={`px-3 py-1 rounded-md text-sm ${
-                calendarView === 'timeline'
-                  ? 'bg-primary-900 text-white'
-                  : 'border border-primary-900/20 text-primary-900 hover:bg-primary-100'
-              }`}
+              variant={calendarView === 'timeline' ? 'default' : 'outline'}
+              size="sm"
             >
               Timeline View
-            </button>
-            <button
+            </Button>
+            <Button
               onClick={() => setCalendarView('month')}
-              className={`px-3 py-1 rounded-md text-sm ${
-                calendarView === 'month'
-                  ? 'bg-primary-900 text-white'
-                  : 'border border-primary-900/20 text-primary-900 hover:bg-primary-100'
-              }`}
+              variant={calendarView === 'month' ? 'default' : 'outline'}
+              size="sm"
             >
               Month View
-            </button>
+            </Button>
           </div>
         </div>
       </header>
 
       <div className="flex">
         {/* Main Calendar Area */}
-        <main className="flex-1 p-6">
+        <main className="flex-1 p-4 md:p-6 calendar-main overflow-x-auto">
           {calendarView === 'timeline' ? (
             <>
               {/* Week Header */}
@@ -631,14 +1302,22 @@ export default function HomePage() {
                     onStatusChange={handleStatusChange}
                     onPriorityChange={handlePriorityChange}
                     onNotesChange={handleNotesChange}
+                    onEditPost={handleEditPost}
+                    onAddPost={handleAddPostToDate}
+                    onMovePost={handleMovePost}
+                    draggedPost={draggedPost}
                   />
                 ))}
               </div>
 
               {/* Add Client Button */}
-              <button className="mt-4 px-4 py-2 border border-primary-900/20 rounded-md text-primary-900 hover:bg-primary-100">
+              <Button 
+                variant="outline"
+                className="mt-4"
+                onClick={() => setShowAddClientModal(true)}
+              >
                 + Add Client
-              </button>
+              </Button>
             </>
           ) : (
             <>
@@ -668,9 +1347,13 @@ export default function HomePage() {
               </div>
 
               {/* Add Client Button */}
-              <button className="mt-4 px-4 py-2 border border-primary-900/20 rounded-md text-primary-900 hover:bg-primary-100">
+              <Button 
+                variant="outline"
+                className="mt-4"
+                onClick={() => setShowAddClientModal(true)}
+              >
                 + Add Client
-              </button>
+              </Button>
             </>
           )}
         </main>
@@ -721,6 +1404,29 @@ export default function HomePage() {
           </div>
         </aside>
       </div>
+      
+      {/* Modals */}
+      <AddClientModal 
+        isOpen={showAddClientModal}
+        onClose={() => setShowAddClientModal(false)}
+        onAddClient={handleAddClient}
+      />
+      
+      <AddPostModal 
+        isOpen={showAddPostModal}
+        onClose={() => setShowAddPostModal(false)}
+        onAddPost={handleAddPost}
+        selectedDate={selectedDateForPost}
+        selectedClientId={selectedClientForPost}
+      />
+      
+      <EditPostModal 
+        isOpen={showEditPostModal}
+        onClose={() => setShowEditPostModal(false)}
+        onUpdatePost={handleUpdatePost}
+        onDeletePost={handleDeletePost}
+        post={selectedPostForEdit}
+      />
     </div>
   )
 }

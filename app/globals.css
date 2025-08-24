@@ -12,6 +12,12 @@
   .post-card {
     @apply bg-white border border-primary-900/20 rounded-md p-2 mb-1 hover:bg-primary-50 transition-colors relative;
     min-width: 140px;
+    overflow: visible;
+  }
+  
+  .post-card-clean {
+    @apply bg-white border border-primary-900/20 rounded-md mb-1 hover:bg-primary-50 transition-colors relative;
+    min-width: 140px;
   }
   
   .priority-bar {
@@ -20,12 +26,46 @@
   
   .client-row {
     @apply grid grid-cols-8 gap-2 py-2 border-b border-primary-900/10;
+    overflow: visible;
+    position: relative;
   }
   
   .day-slot {
     @apply min-h-[80px] border border-primary-900/20 rounded-md p-1 bg-white;
     min-width: 150px;
     container-type: inline-size;
+    overflow: visible;
+    position: relative;
+  }
+
+  /* Ensure main calendar area allows overflow */
+  .calendar-main {
+    overflow: visible !important;
+  }
+
+  /* Dropdown specific styles */
+  .color-dropdown-panel {
+    z-index: 99999 !important;
+  }
+
+  /* Drag and Drop styles */
+  .post-card:hover {
+    cursor: move;
+  }
+
+  .day-slot.drag-over {
+    background-color: rgba(26, 77, 58, 0.1);
+    border-color: rgba(26, 77, 58, 0.5);
+    border-width: 2px;
+    border-style: dashed;
+  }
+
+  .post-card[draggable="true"] {
+    transition: opacity 0.2s ease;
+  }
+
+  .post-card[draggable="true"]:hover {
+    opacity: 0.8;
   }
 
   .responsive-select {
