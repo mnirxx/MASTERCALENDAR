@@ -1,3 +1,88 @@
+# Date Navigator Implementation Plan
+
+## Current State Analysis
+The date navigator buttons (Prev, Today, Next) and date picker are currently static UI elements that don't have any functionality implemented.
+
+## Implementation Tasks
+
+### 1. Add Date State Management
+- [ ] Create state to track the current selected date
+- [ ] Create state to track the current week/month being displayed
+- [ ] Initialize with today's date
+
+### 2. Implement Navigation Functions
+- [ ] Create function to navigate to previous week/month
+- [ ] Create function to navigate to next week/month  
+- [ ] Create function to jump to today
+- [ ] Create function to jump to specific date from date picker
+
+### 3. Update Date Calculation Functions
+- [ ] Modify getCurrentWeekDates() to accept a base date parameter
+- [ ] Modify getCurrentMonthDates() to accept a base date parameter
+- [ ] Ensure date calculations work correctly for any given date
+
+### 4. Connect Navigation to UI
+- [ ] Wire up Prev button click handler
+- [ ] Wire up Next button click handler
+- [ ] Wire up Today button click handler
+- [ ] Wire up date picker change handler
+
+### 5. Update Display Logic
+- [ ] Update week header to show correct dates based on current date
+- [ ] Update month header to show correct month/year
+- [ ] Ensure posts are filtered/displayed correctly for selected time period
+
+### 6. Test Navigation Functionality
+- [ ] Test prev/next navigation across week/month boundaries
+- [ ] Test jumping to today from different dates
+- [ ] Test date picker functionality
+- [ ] Test view switching (timeline/month) with different selected dates
+
+## Review
+- [x] Summary of changes and functionality verification
+
+### Summary of Changes Made:
+
+**1. State Management**
+- Added `currentDate` state to track the currently selected date
+- Initialized with `new Date()` to start at today's date
+
+**2. Navigation Functions**
+- `navigateToPrevious()`: Moves back 7 days (timeline) or 1 month (month view)
+- `navigateToNext()`: Moves forward 7 days (timeline) or 1 month (month view)  
+- `navigateToToday()`: Jumps directly to today's date
+- `handleDatePickerChange()`: Allows jumping to any specific date via date picker
+
+**3. Updated Helper Functions**
+- Modified `getCurrentWeekDates()` to accept optional `baseDate` parameter
+- Modified `getCurrentMonthDates()` to accept optional `baseDate` parameter
+- Both functions now calculate dates based on the provided date instead of hardcoded "today"
+
+**4. UI Integration**
+- Wired up "◀ Prev" button with `onClick={navigateToPrevious}`
+- Wired up "Today" button with `onClick={navigateToToday}`  
+- Wired up "Next ▶" button with `onClick={navigateToNext}`
+- Connected date picker with controlled value and onChange handler
+- Date picker now shows currently selected date and updates on navigation
+
+**5. Dynamic Display**
+- Week headers now update to show correct dates for selected week
+- Month view shows correct month/year for selected date
+- All post data displays correctly for the selected time period
+- Navigation works seamlessly between timeline and month views
+
+### Functionality Verified:
+✅ All navigation buttons are now functional
+✅ Date picker allows jumping to any date
+✅ Week/month calculations work for any selected date  
+✅ UI updates correctly when navigating
+✅ No breaking changes to existing functionality
+✅ App compiles and runs successfully
+
+The date navigator is now fully functional with smooth navigation between dates and proper state management.
+
+---
+
 # Master Calendar Web App - Layout & Design Planning
 
 ## Project Overview

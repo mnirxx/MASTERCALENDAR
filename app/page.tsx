@@ -8,6 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 // Initial Mock Data
 const initialMockClients = [
@@ -100,24 +103,33 @@ const createMockPosts = () => {
 }
 
 // Helper Functions
-const getCurrentWeekDates = () => {
-  const today = new Date()
-  const sunday = new Date(today)
-  sunday.setDate(today.getDate() - today.getDay())
+const getCurrentWeekDates = (baseDate?: Date, weekStart: 'Sunday' | 'Monday' = 'Sunday') => {
+  const referenceDate = baseDate || new Date()
+  const startDay = weekStart === 'Sunday' ? 0 : 1
+  
+  // Calculate the start of week based on preference
+  const currentDay = referenceDate.getDay()
+  let daysToSubtract = currentDay - startDay
+  if (daysToSubtract < 0) {
+    daysToSubtract += 7
+  }
+  
+  const weekStartDate = new Date(referenceDate)
+  weekStartDate.setDate(referenceDate.getDate() - daysToSubtract)
   
   const weekDates = []
   for (let i = 0; i < 7; i++) {
-    const date = new Date(sunday)
-    date.setDate(sunday.getDate() + i)
+    const date = new Date(weekStartDate)
+    date.setDate(weekStartDate.getDate() + i)
     weekDates.push(date.toISOString().split('T')[0])
   }
   return weekDates
 }
 
-const getCurrentMonthDates = () => {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = today.getMonth()
+const getCurrentMonthDates = (baseDate?: Date) => {
+  const referenceDate = baseDate || new Date()
+  const year = referenceDate.getFullYear()
+  const month = referenceDate.getMonth()
   
   // First day of the month
   const firstDay = new Date(year, month, 1)
@@ -1119,6 +1131,37 @@ export default function HomePage() {
   const [calendarView, setCalendarView] = useState<'timeline' | 'month'>('timeline')
   const [clients, setClients] = useState(initialMockClients)
   const [posts, setPosts] = useState(() => createMockPosts())
+  const [currentDate, setCurrentDate] = useState(new Date())
+  
+  // Authentication states
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [loginError, setLoginError] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  
+  // Notes state
+  const [notes, setNotes] = useState('')
+  
+  // Import/Export states
+  const [importAlert, setImportAlert] = useState({ show: false, message: '', type: 'success' as 'success' | 'error' })
+  const [showImportConfirm, setShowImportConfirm] = useState(false)
+  const [importData, setImportData] = useState<any>(null)
+  
+  // Backup states
+  const [showRestoreBackup, setShowRestoreBackup] = useState(false)
+  const [availableBackups, setAvailableBackups] = useState<string[]>([])
+  const [autosaveStatus, setAutosaveStatus] = useState('')
+  
+  // Settings states
+  const [showSettingsModal, setShowSettingsModal] = useState(false)
+  const [settings, setSettings] = useState({
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    weekStart: 'Sunday' as 'Sunday' | 'Monday',
+    defaultView: 'timeline' as 'timeline' | 'month'
+  })
+  
+  // Mobile states
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   
   // Modal states
   const [showAddClientModal, setShowAddClientModal] = useState(false)
@@ -1129,8 +1172,461 @@ export default function HomePage() {
   const [selectedClientForPost, setSelectedClientForPost] = useState('')
   const [draggedPost, setDraggedPost] = useState(null)
   
-  const weekDates = getCurrentWeekDates()
-  const monthData = getCurrentMonthDates()
+  // Check localStorage for login status and notes on mount
+  useEffect(() => {
+    const loginStatus = localStorage.getItem('isLoggedIn')
+    if (loginStatus === 'true') {
+      setIsLoggedIn(true)
+    }
+    
+    const savedNotes = localStorage.getItem('artemisNotes')
+    if (savedNotes) {
+      setNotes(savedNotes)
+    }
+  }, [])
+  
+  // Auto-dismiss alerts after 5 seconds
+  useEffect(() => {
+    if (importAlert.show) {
+      const timer = setTimeout(() => {
+        setImportAlert({ show: false, message: '', type: 'success' })
+      }, 5000)
+      return () => clearTimeout(timer)
+    }
+  }, [importAlert.show])
+  
+  // Create daily backup on first load and load settings
+  useEffect(() => {
+    loadSettings()
+    createDailyBackup()
+    getAvailableBackups()
+  }, [])
+  
+  // Trigger autosave when clients or posts change
+  useEffect(() => {
+    if (clients.length > 0 || posts.length > 0) {
+      debouncedAutosave()
+    }
+  }, [clients, posts])
+  
+  // Load data from localStorage on mount
+  useEffect(() => {
+    const savedClients = localStorage.getItem('artemisClients')
+    const savedPosts = localStorage.getItem('artemisPosts')
+    
+    if (savedClients) {
+      try {
+        setClients(JSON.parse(savedClients))
+      } catch (error) {
+        console.error('Failed to load saved clients:', error)
+      }
+    }
+    
+    if (savedPosts) {
+      try {
+        setPosts(JSON.parse(savedPosts))
+      } catch (error) {
+        console.error('Failed to load saved posts:', error)
+      }
+    }
+  }, [])
+  
+  // Authentication functions
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoginError('')
+    
+    const HARDCODED_EMAIL = 'ruoxuan5910@gmail.com'
+    const HARDCODED_PASSWORD = 'Artemisgoddess123#'
+    
+    if (email === HARDCODED_EMAIL && password === HARDCODED_PASSWORD) {
+      setIsLoggedIn(true)
+      localStorage.setItem('isLoggedIn', 'true')
+      setEmail('')
+      setPassword('')
+    } else {
+      setLoginError('Invalid email or password. Please try again.')
+    }
+  }
+  
+  const handleLogout = () => {
+    setIsLoggedIn(false)
+    localStorage.removeItem('isLoggedIn')
+    setEmail('')
+    setPassword('')
+    setLoginError('')
+  }
+  
+  // Scratchpad Notes functions
+  const handleScratchpadChange = (value: string) => {
+    setNotes(value)
+    localStorage.setItem('artemisNotes', value)
+  }
+  
+  // Import/Export functions
+  const handleExport = () => {
+    const exportData = {
+      clients,
+      posts,
+      notes,
+      exportedAt: new Date().toISOString(),
+      version: '1.0'
+    }
+    
+    const dataStr = JSON.stringify(exportData, null, 2)
+    const dataBlob = new Blob([dataStr], { type: 'application/json' })
+    
+    const today = new Date().toISOString().split('T')[0]
+    const fileName = `artemis-backup-${today}.json`
+    
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(dataBlob)
+    link.download = fileName
+    link.click()
+    
+    URL.revokeObjectURL(link.href)
+  }
+  
+  const validateImportData = (data: any) => {
+    if (!data || typeof data !== 'object') {
+      return { valid: false, error: 'Invalid JSON format' }
+    }
+    
+    if (!Array.isArray(data.clients)) {
+      return { valid: false, error: 'Missing or invalid clients data' }
+    }
+    
+    if (!Array.isArray(data.posts)) {
+      return { valid: false, error: 'Missing or invalid posts data' }
+    }
+    
+    // Validate client structure
+    for (const client of data.clients) {
+      if (!client.id || !client.name || typeof client.isActive !== 'boolean') {
+        return { valid: false, error: 'Invalid client data structure' }
+      }
+    }
+    
+    // Validate post structure
+    for (const post of data.posts) {
+      if (!post.id || !post.clientId || !post.title || !post.status || !post.date) {
+        return { valid: false, error: 'Invalid post data structure' }
+      }
+    }
+    
+    return { valid: true }
+  }
+  
+  const handleImportFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      try {
+        const jsonData = JSON.parse(e.target?.result as string)
+        const validation = validateImportData(jsonData)
+        
+        if (!validation.valid) {
+          setImportAlert({
+            show: true,
+            message: `Import failed: ${validation.error}`,
+            type: 'error'
+          })
+          return
+        }
+        
+        setImportData(jsonData)
+        setShowImportConfirm(true)
+      } catch (error) {
+        setImportAlert({
+          show: true,
+          message: 'Import failed: Invalid JSON file',
+          type: 'error'
+        })
+      }
+    }
+    
+    reader.readAsText(file)
+    event.target.value = '' // Reset input
+  }
+  
+  const confirmImport = () => {
+    if (!importData) return
+    
+    try {
+      // Update state
+      setClients(importData.clients)
+      setPosts(importData.posts)
+      if (importData.notes) {
+        setNotes(importData.notes)
+        localStorage.setItem('artemisNotes', importData.notes)
+      }
+      
+      // Update localStorage for future persistence
+      localStorage.setItem('artemisClients', JSON.stringify(importData.clients))
+      localStorage.setItem('artemisPosts', JSON.stringify(importData.posts))
+      
+      setImportAlert({
+        show: true,
+        message: 'Data imported successfully!',
+        type: 'success'
+      })
+    } catch (error) {
+      setImportAlert({
+        show: true,
+        message: 'Import failed: Unable to save data',
+        type: 'error'
+      })
+    }
+    
+    setShowImportConfirm(false)
+    setImportData(null)
+  }
+  
+  const cancelImport = () => {
+    setShowImportConfirm(false)
+    setImportData(null)
+  }
+  
+  // Autosave and Backup functions
+  const debounce = (func: Function, wait: number) => {
+    let timeout: NodeJS.Timeout
+    return function executedFunction(...args: any[]) {
+      const later = () => {
+        clearTimeout(timeout)
+        func(...args)
+      }
+      clearTimeout(timeout)
+      timeout = setTimeout(later, wait)
+    }
+  }
+  
+  const performAutosave = () => {
+    try {
+      localStorage.setItem('artemisClients', JSON.stringify(clients))
+      localStorage.setItem('artemisPosts', JSON.stringify(posts))
+      setAutosaveStatus('Saved')
+      setTimeout(() => setAutosaveStatus(''), 2000)
+    } catch (error) {
+      console.error('Autosave failed:', error)
+      setAutosaveStatus('Save failed')
+      setTimeout(() => setAutosaveStatus(''), 2000)
+    }
+  }
+  
+  const debouncedAutosave = debounce(performAutosave, 1000)
+  
+  const createDailyBackup = () => {
+    const today = new Date().toISOString().split('T')[0]
+    const backupKey = `backup:${today}`
+    
+    // Check if backup for today already exists
+    const existingBackup = localStorage.getItem(backupKey)
+    if (existingBackup) return
+    
+    // Create backup data
+    const backupData = {
+      clients,
+      posts,
+      notes,
+      createdAt: new Date().toISOString(),
+      version: '1.0'
+    }
+    
+    try {
+      localStorage.setItem(backupKey, JSON.stringify(backupData))
+      
+      // Clean up old backups (keep only last 5)
+      cleanupOldBackups()
+    } catch (error) {
+      console.error('Daily backup failed:', error)
+    }
+  }
+  
+  const cleanupOldBackups = () => {
+    const backupKeys: string[] = []
+    
+    // Find all backup keys
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith('backup:')) {
+        backupKeys.push(key)
+      }
+    }
+    
+    // Sort by date (newest first)
+    backupKeys.sort((a, b) => b.localeCompare(a))
+    
+    // Remove backups beyond the 5 most recent
+    backupKeys.slice(5).forEach(key => {
+      localStorage.removeItem(key)
+    })
+    
+    // Update available backups state
+    setAvailableBackups(backupKeys.slice(0, 5))
+  }
+  
+  const getAvailableBackups = () => {
+    const backupKeys: string[] = []
+    
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith('backup:')) {
+        backupKeys.push(key)
+      }
+    }
+    
+    // Sort by date (newest first) and take only last 5
+    const sortedBackups = backupKeys.sort((a, b) => b.localeCompare(a)).slice(0, 5)
+    setAvailableBackups(sortedBackups)
+  }
+  
+  const restoreFromBackup = (backupKey: string) => {
+    try {
+      const backupData = localStorage.getItem(backupKey)
+      if (!backupData) {
+        setImportAlert({
+          show: true,
+          message: 'Backup not found',
+          type: 'error'
+        })
+        return
+      }
+      
+      const data = JSON.parse(backupData)
+      
+      // Restore data
+      setClients(data.clients || [])
+      setPosts(data.posts || [])
+      setNotes(data.notes || '')
+      
+      // Update localStorage
+      localStorage.setItem('artemisClients', JSON.stringify(data.clients || []))
+      localStorage.setItem('artemisPosts', JSON.stringify(data.posts || []))
+      localStorage.setItem('artemisNotes', data.notes || '')
+      
+      setImportAlert({
+        show: true,
+        message: `Backup from ${backupKey.split(':')[1]} restored successfully!`,
+        type: 'success'
+      })
+      
+      setShowRestoreBackup(false)
+    } catch (error) {
+      setImportAlert({
+        show: true,
+        message: 'Failed to restore backup',
+        type: 'error'
+      })
+    }
+  }
+  
+  // Settings functions
+  const loadSettings = () => {
+    try {
+      const savedSettings = localStorage.getItem('artemisSettings')
+      if (savedSettings) {
+        const parsedSettings = JSON.parse(savedSettings)
+        setSettings({
+          timezone: parsedSettings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+          weekStart: parsedSettings.weekStart || 'Sunday',
+          defaultView: parsedSettings.defaultView || 'timeline'
+        })
+        
+        // Apply default view setting
+        setCalendarView(parsedSettings.defaultView || 'timeline')
+      }
+    } catch (error) {
+      console.error('Failed to load settings:', error)
+    }
+  }
+  
+  const saveSettings = (newSettings: typeof settings) => {
+    try {
+      localStorage.setItem('artemisSettings', JSON.stringify(newSettings))
+      setSettings(newSettings)
+      
+      // Apply settings immediately
+      setCalendarView(newSettings.defaultView)
+      
+      setImportAlert({
+        show: true,
+        message: 'Settings saved successfully!',
+        type: 'success'
+      })
+    } catch (error) {
+      setImportAlert({
+        show: true,
+        message: 'Failed to save settings',
+        type: 'error'
+      })
+    }
+  }
+  
+  const getTimezoneList = () => {
+    const timezones = [
+      'America/New_York',
+      'America/Chicago', 
+      'America/Denver',
+      'America/Los_Angeles',
+      'America/Phoenix',
+      'America/Anchorage',
+      'Pacific/Honolulu',
+      'Europe/London',
+      'Europe/Paris',
+      'Europe/Berlin',
+      'Europe/Rome',
+      'Europe/Madrid',
+      'Asia/Tokyo',
+      'Asia/Shanghai',
+      'Asia/Kolkata',
+      'Asia/Dubai',
+      'Australia/Sydney',
+      'Australia/Melbourne',
+      'UTC'
+    ]
+    
+    // Add current browser timezone if not in list
+    const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (!timezones.includes(browserTz)) {
+      timezones.unshift(browserTz)
+    }
+    
+    return timezones.sort()
+  }
+  
+  // Navigation functions
+  const navigateToPrevious = () => {
+    const newDate = new Date(currentDate)
+    if (calendarView === 'timeline') {
+      newDate.setDate(currentDate.getDate() - 7)
+    } else {
+      newDate.setMonth(currentDate.getMonth() - 1)
+    }
+    setCurrentDate(newDate)
+  }
+  
+  const navigateToNext = () => {
+    const newDate = new Date(currentDate)
+    if (calendarView === 'timeline') {
+      newDate.setDate(currentDate.getDate() + 7)
+    } else {
+      newDate.setMonth(currentDate.getMonth() + 1)
+    }
+    setCurrentDate(newDate)
+  }
+  
+  const navigateToToday = () => {
+    setCurrentDate(new Date())
+  }
+  
+  const handleDatePickerChange = (dateString: string) => {
+    setCurrentDate(new Date(dateString))
+  }
+  
+  const weekDates = getCurrentWeekDates(currentDate, settings.weekStart)
+  const monthData = getCurrentMonthDates(currentDate)
   
   const filteredClients = viewMode === 'all' ? clients : clients.filter(c => c.id === selectedClientId)
   
@@ -1177,13 +1673,13 @@ export default function HomePage() {
   
   const handleStatusChange = (postId: string, status: string) => {
     setPosts(prev => prev.map(post => 
-      post.id === postId ? { ...post, status } : post
+      post.id === postId ? { ...post, status: status as any } : post
     ))
   }
   
   const handlePriorityChange = (postId: string, priority: string) => {
     setPosts(prev => prev.map(post => 
-      post.id === postId ? { ...post, priority } : post
+      post.id === postId ? { ...post, priority: priority as any } : post
     ))
   }
   
@@ -1197,18 +1693,82 @@ export default function HomePage() {
   const tomorrowPosts = getUpcomingPosts(posts, 1, clients) 
   const dayAfterPosts = getUpcomingPosts(posts, 2, clients)
 
+  // Show login form if not logged in
+  if (!isLoggedIn) {
+    return (
+      <div className="min-h-screen bg-primary-50 flex items-center justify-center">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle className="text-2xl font-bold text-center text-primary-900">
+              Artemis Calendar
+            </CardTitle>
+            <p className="text-center text-gray-600">Please sign in to continue</p>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Email
+                </label>
+                <Input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="ruoxuan5910@gmail.com"
+                  className="border-primary-900/20 focus:ring-primary-900/20 focus:border-primary-900"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Password
+                </label>
+                <Input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  className="border-primary-900/20 focus:ring-primary-900/20 focus:border-primary-900"
+                  required
+                />
+              </div>
+              {loginError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{loginError}</AlertDescription>
+                </Alert>
+              )}
+              <Button 
+                type="submit" 
+                className="w-full bg-primary-900 hover:bg-primary-900/90"
+              >
+                Sign In
+              </Button>
+            </form>
+            <div className="mt-4 p-3 bg-gray-100 rounded text-xs text-gray-600">
+              <strong>Demo Credentials:</strong><br/>
+              Email: ruoxuan5910@gmail.com<br/>
+              Password: Artemisgoddess123#
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   return (
-    <div className="min-h-screen bg-primary-50">
-      {/* Header */}
-      <header className="bg-primary-100 border-b border-primary-900/20 px-6 py-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-primary-900">Artemis Calendar</h1>
-          <div className="flex items-center space-x-4">
+    <TooltipProvider>
+      <div className="min-h-screen bg-primary-50">
+        {/* Header */}
+        <header className="bg-primary-100 border-b border-primary-900/20 px-4 sm:px-6 py-4">
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <h1 className="text-xl sm:text-2xl font-bold text-primary-900">Artemis Calendar</h1>
+            <div className="flex items-center space-x-2 sm:space-x-4 flex-wrap gap-2">
             <div className="flex items-center space-x-2">
               <select 
                 value={viewMode} 
                 onChange={(e) => setViewMode(e.target.value as 'all' | 'one')}
-                className="border border-primary-900/20 rounded-md px-3 py-1"
+                className="border border-primary-900/20 rounded-md px-3 py-1 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50 focus:border-primary-900"
+                aria-label="Select view mode"
               >
                 <option value="all">Show All Clients</option>
                 <option value="one">Show One Client</option>
@@ -1217,7 +1777,8 @@ export default function HomePage() {
                 <select
                   value={selectedClientId}
                   onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="border border-primary-900/20 rounded-md px-3 py-1"
+                  className="border border-primary-900/20 rounded-md px-3 py-1 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50 focus:border-primary-900"
+                  aria-label="Select client to display"
                 >
                   <option value="">Select Client...</option>
                   {clients.map(client => (
@@ -1227,29 +1788,110 @@ export default function HomePage() {
               )}
             </div>
             <button 
-              className="bg-primary-900 text-white px-4 py-2 rounded-md hover:bg-primary-900/90"
+              className="bg-primary-900 text-white px-4 py-2 rounded-md hover:bg-primary-900/90 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
               onClick={() => setShowAddClientModal(true)}
+              aria-label="Add new client"
             >
               + Client
             </button>
+            <Button 
+              variant="outline"
+              onClick={handleExport}
+              className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              aria-label="Export calendar data"
+            >
+              Export
+            </Button>
+            <div className="relative">
+              <Button 
+                variant="outline"
+                onClick={() => document.getElementById('importFile')?.click()}
+                className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+                aria-label="Import calendar data"
+              >
+                Import
+              </Button>
+              <input
+                id="importFile"
+                type="file"
+                accept=".json"
+                onChange={handleImportFile}
+                className="hidden"
+                aria-label="Select JSON file to import"
+              />
+            </div>
+            <Button 
+              variant="outline"
+              onClick={() => {
+                getAvailableBackups()
+                setShowRestoreBackup(true)
+              }}
+              className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              aria-label="Restore from backup"
+            >
+              Restore
+            </Button>
+            <Button 
+              variant="outline"
+              onClick={() => setShowSettingsModal(true)}
+              className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              aria-label="Open settings"
+            >
+              Settings
+            </Button>
+            
+            {/* Mobile menu toggle - visible only on mobile */}
+            <Button 
+              variant="outline"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              className="lg:hidden border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              aria-label="Open upcoming posts menu"
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M3 12h18M3 6h18M3 18h18"/>
+              </svg>
+            </Button>
+            
+            <Button 
+              variant="outline"
+              onClick={handleLogout}
+              className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              aria-label="Log out of application"
+            >
+              Log Out
+            </Button>
           </div>
         </div>
         
         <div className="flex items-center justify-between mt-4">
           <div className="flex items-center space-x-4">
-            <button className="nav-button">
+            <button 
+              className="nav-button min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              onClick={navigateToPrevious}
+              aria-label="Navigate to previous week or month"
+            >
               ◀ Prev
             </button>
-            <button className="nav-button">
+            <button 
+              className="nav-button min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              onClick={navigateToToday}
+              aria-label="Navigate to today"
+            >
               Today
             </button>
-            <button className="nav-button">
+            <button 
+              className="nav-button min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              onClick={navigateToNext}
+              aria-label="Navigate to next week or month"
+            >
               Next ▶
             </button>
             <input 
               type="date" 
-              className="enhanced-date-picker"
-              defaultValue={new Date().toISOString().split('T')[0]}
+              className="enhanced-date-picker min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              value={currentDate.toISOString().split('T')[0]}
+              onChange={(e) => handleDatePickerChange(e.target.value)}
+              aria-label="Select specific date to navigate to"
             />
           </div>
           
@@ -1258,6 +1900,9 @@ export default function HomePage() {
               onClick={() => setCalendarView('timeline')}
               variant={calendarView === 'timeline' ? 'default' : 'outline'}
               size="sm"
+              className="min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              aria-label="Switch to timeline view"
+              aria-pressed={calendarView === 'timeline'}
             >
               Timeline View
             </Button>
@@ -1265,6 +1910,9 @@ export default function HomePage() {
               onClick={() => setCalendarView('month')}
               variant={calendarView === 'month' ? 'default' : 'outline'}
               size="sm"
+              className="min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+              aria-label="Switch to month view"
+              aria-pressed={calendarView === 'month'}
             >
               Month View
             </Button>
@@ -1274,7 +1922,48 @@ export default function HomePage() {
 
       <div className="flex">
         {/* Main Calendar Area */}
-        <main className="flex-1 p-4 md:p-6 calendar-main overflow-x-auto">
+        <main className="flex-1 p-4 md:p-6 calendar-main overflow-x-auto lg:pr-6">
+          {/* Notes Section */}
+          <Card className="mb-6 bg-white border-primary-900/20">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-lg font-semibold text-primary-900">Notes</CardTitle>
+                {autosaveStatus && (
+                  <span className={`text-xs px-2 py-1 rounded ${
+                    autosaveStatus === 'Saved' 
+                      ? 'text-green-700 bg-green-100' 
+                      : 'text-red-700 bg-red-100'
+                  }`}>
+                    {autosaveStatus}
+                  </span>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <textarea
+                value={notes}
+                onChange={(e) => handleScratchpadChange(e.target.value)}
+                placeholder="Write your notes here... This is your personal scratchpad for any thoughts, reminders, or quick notes."
+                className="w-full h-24 p-3 border border-primary-900/20 rounded-md resize-y focus:outline-none focus:ring-2 focus:ring-primary-900/50 focus:border-primary-900 text-sm"
+                rows={4}
+                aria-label="Personal notes and scratchpad"
+              />
+            </CardContent>
+          </Card>
+          
+          {/* Import/Export Alert */}
+          {importAlert.show && (
+            <Alert variant={importAlert.type === 'error' ? 'destructive' : 'default'} className="mb-4">
+              <AlertDescription>{importAlert.message}</AlertDescription>
+              <button 
+                onClick={() => setImportAlert({ show: false, message: '', type: 'success' })}
+                className="absolute top-2 right-2 text-gray-400 hover:text-gray-600"
+              >
+                ×
+              </button>
+            </Alert>
+          )}
+          
           {calendarView === 'timeline' ? (
             <>
               {/* Week Header */}
@@ -1358,8 +2047,8 @@ export default function HomePage() {
           )}
         </main>
 
-        {/* Upcoming Posts Sidebar */}
-        <aside className="w-72 bg-white border-l border-primary-900/20 p-6">
+        {/* Desktop Sidebar - Hidden on mobile */}
+        <aside className="hidden lg:block w-72 bg-white border-l border-primary-900/20 p-6">
           <h2 className="text-xl font-bold text-primary-900 mb-6">Upcoming Posts</h2>
           
           <div className="space-y-6">
@@ -1427,6 +2116,245 @@ export default function HomePage() {
         onDeletePost={handleDeletePost}
         post={selectedPostForEdit}
       />
-    </div>
+      
+      {/* Import Confirmation Dialog */}
+      <Dialog open={showImportConfirm} onOpenChange={setShowImportConfirm}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirm Import</DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm text-gray-600 mb-4">
+              This will replace all current data (clients, posts, and notes) with the imported data. 
+              This action cannot be undone.
+            </p>
+            {importData && (
+              <div className="bg-gray-50 p-3 rounded text-xs space-y-1">
+                <div><strong>Clients:</strong> {importData.clients?.length || 0}</div>
+                <div><strong>Posts:</strong> {importData.posts?.length || 0}</div>
+                {importData.exportedAt && (
+                  <div><strong>Exported:</strong> {new Date(importData.exportedAt).toLocaleString()}</div>
+                )}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={cancelImport}>
+              Cancel
+            </Button>
+            <Button onClick={confirmImport} className="bg-primary-900 hover:bg-primary-900/90">
+              Import Data
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Restore Backup Dialog */}
+      <Dialog open={showRestoreBackup} onOpenChange={setShowRestoreBackup}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Restore Backup</DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm text-gray-600 mb-4">
+              Select a backup to restore. This will replace all current data.
+            </p>
+            {availableBackups.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">
+                <p>No backups available</p>
+                <p className="text-xs mt-1">Daily backups are created automatically</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {availableBackups.map((backupKey) => {
+                  const date = backupKey.split(':')[1]
+                  const displayDate = new Date(date).toLocaleDateString('en-US', { 
+                    weekday: 'short', 
+                    year: 'numeric', 
+                    month: 'short', 
+                    day: 'numeric' 
+                  })
+                  
+                  return (
+                    <button
+                      key={backupKey}
+                      onClick={() => {
+                        if (window.confirm(`Are you sure you want to restore backup from ${displayDate}? This will replace all current data.`)) {
+                          restoreFromBackup(backupKey)
+                        }
+                      }}
+                      className="w-full text-left p-3 border border-gray-200 rounded hover:bg-gray-50 transition-colors"
+                    >
+                      <div className="font-medium text-sm">{displayDate}</div>
+                      <div className="text-xs text-gray-500">{date}</div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRestoreBackup(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Settings Modal */}
+      <Dialog open={showSettingsModal} onOpenChange={setShowSettingsModal}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Settings</DialogTitle>
+          </DialogHeader>
+          <div className="py-4 space-y-6">
+            {/* Timezone Setting */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Timezone
+              </label>
+              <Select value={settings.timezone} onValueChange={(value) => {
+                const newSettings = { ...settings, timezone: value }
+                saveSettings(newSettings)
+              }}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {getTimezoneList().map((tz) => (
+                    <SelectItem key={tz} value={tz}>
+                      {tz.replace('_', ' ')} ({new Date().toLocaleString('en-US', { timeZone: tz, timeZoneName: 'short' }).split(' ').pop()})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Week Start Setting */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Week Starts On
+              </label>
+              <Select value={settings.weekStart} onValueChange={(value: 'Sunday' | 'Monday') => {
+                const newSettings = { ...settings, weekStart: value }
+                saveSettings(newSettings)
+              }}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Sunday">Sunday</SelectItem>
+                  <SelectItem value="Monday">Monday</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Default View Setting */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Default Landing View
+              </label>
+              <Select value={settings.defaultView} onValueChange={(value: 'timeline' | 'month') => {
+                const newSettings = { ...settings, defaultView: value }
+                saveSettings(newSettings)
+              }}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="timeline">Timeline View</SelectItem>
+                  <SelectItem value="month">Month View</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Current Settings Info */}
+            <div className="bg-gray-50 p-3 rounded text-xs space-y-1">
+              <div><strong>Browser Timezone:</strong> {Intl.DateTimeFormat().resolvedOptions().timeZone}</div>
+              <div><strong>Current Time:</strong> {new Date().toLocaleString('en-US', { timeZone: settings.timezone })}</div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSettingsModal(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Mobile Sidebar Drawer */}
+      {isMobileSidebarOpen && (
+        <>
+          {/* Backdrop */}
+          <div 
+            className="lg:hidden fixed inset-0 bg-black bg-opacity-50 z-40"
+            onClick={() => setIsMobileSidebarOpen(false)}
+            aria-label="Close sidebar menu"
+          />
+          
+          {/* Drawer */}
+          <div className="lg:hidden fixed top-0 right-0 h-full w-80 max-w-[90vw] bg-white z-50 shadow-xl overflow-y-auto">
+            <div className="p-6">
+              {/* Header with close button */}
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-xl font-bold text-primary-900">Upcoming Posts</h2>
+                <button 
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  className="p-2 hover:bg-gray-100 rounded-md min-h-[44px] min-w-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
+                  aria-label="Close sidebar menu"
+                >
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M18 6L6 18M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+              
+              {/* Same content as desktop sidebar */}
+              <div className="space-y-6">
+                <div>
+                  <h3 className="font-semibold text-primary-900 mb-3">TODAY</h3>
+                  <div>
+                    {todayPosts.length > 0 ? (
+                      todayPosts.map(post => (
+                        <UpcomingPostCard key={post.id} post={post} />
+                      ))
+                    ) : (
+                      <p className="text-gray-500 text-sm">No posts scheduled</p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="font-semibold text-primary-900 mb-3">TOMORROW</h3>
+                  <div>
+                    {tomorrowPosts.length > 0 ? (
+                      tomorrowPosts.map(post => (
+                        <UpcomingPostCard key={post.id} post={post} />
+                      ))
+                    ) : (
+                      <p className="text-gray-500 text-sm">No posts scheduled</p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="font-semibold text-primary-900 mb-3">DAY AFTER</h3>
+                  <div>
+                    {dayAfterPosts.length > 0 ? (
+                      dayAfterPosts.map(post => (
+                        <UpcomingPostCard key={post.id} post={post} />
+                      ))
+                    ) : (
+                      <p className="text-gray-500 text-sm">No posts scheduled</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+      </div>
+    </TooltipProvider>
   )
 }
