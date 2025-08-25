@@ -283,6 +283,87 @@ const AddClientModal = ({ isOpen, onClose, onAddClient }: { isOpen: boolean, onC
   )
 }
 
+const EditClientModal = ({ isOpen, onClose, onUpdateClient, onDeleteClient, client }: { isOpen: boolean, onClose: () => void, onUpdateClient: (client: any) => void, onDeleteClient: (clientId: string) => void, client: any }) => {
+  const [clientName, setClientName] = useState('')
+  const [spreadsheetUrl, setSpreadsheetUrl] = useState('')
+
+  useEffect(() => {
+    if (client) {
+      setClientName(client.name || '')
+      setSpreadsheetUrl(client.spreadsheetUrl || '')
+    }
+  }, [client])
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!clientName.trim()) return
+
+    const updatedClient = {
+      ...client,
+      name: clientName.trim(),
+      spreadsheetUrl: spreadsheetUrl.trim()
+    }
+
+    onUpdateClient(updatedClient)
+    onClose()
+  }
+
+  const handleDelete = () => {
+    if (window.confirm(`Are you sure you want to delete "${client?.name}"? This action cannot be undone and will also delete all posts associated with this client.`)) {
+      onDeleteClient(client.id)
+      onClose()
+    }
+  }
+
+  return (
+    <Dialog open={isOpen && !!client} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Edit Client</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Client Name *</label>
+              <input
+                type="text"
+                value={clientName}
+                onChange={(e) => setClientName(e.target.value)}
+                className="w-full border border-primary-900/20 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-900/20 focus:border-primary-900"
+                placeholder="Enter client name"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Spreadsheet URL (Optional)</label>
+              <input
+                type="url"
+                value={spreadsheetUrl}
+                onChange={(e) => setSpreadsheetUrl(e.target.value)}
+                className="w-full border border-primary-900/20 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-900/20 focus:border-primary-900"
+                placeholder="https://sheets.google.com/..."
+              />
+            </div>
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button type="button" variant="destructive" onClick={handleDelete} className="w-full sm:w-auto">
+              Delete Client
+            </Button>
+            <div className="flex space-x-2 w-full sm:w-auto">
+              <Button type="button" variant="outline" onClick={onClose} className="flex-1 sm:flex-initial">
+                Cancel
+              </Button>
+              <Button type="submit" className="flex-1 sm:flex-initial">
+                Update Client
+              </Button>
+            </div>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 const AddPostModal = ({ isOpen, onClose, onAddPost, selectedDate, selectedClientId }: { isOpen: boolean, onClose: () => void, onAddPost: (post: any) => void, selectedDate: string, selectedClientId: string }) => {
   const [postTitle, setPostTitle] = useState('')
   const [status, setStatus] = useState('scheduled')
@@ -925,7 +1006,7 @@ const PostCard = ({ post, onStatusChange, onPriorityChange, onNotesChange, onEdi
   )
 }
 
-const ClientRowTimeline = ({ client, weekDates, posts, onStatusChange, onPriorityChange, onNotesChange, onEditPost, onAddPost, onMovePost, draggedPost }: { client: any, weekDates: string[], posts: any[], onStatusChange: (postId: string, status: string) => void, onPriorityChange: (postId: string, priority: string) => void, onNotesChange: (postId: string, notes: string) => void, onEditPost: (post: any) => void, onAddPost: (date: string, clientId: string) => void, onMovePost: (postId: string, newDate: string, newClientId: string) => void, draggedPost: any }) => {
+const ClientRowTimeline = ({ client, weekDates, posts, onStatusChange, onPriorityChange, onNotesChange, onEditPost, onAddPost, onMovePost, onEditClient, draggedPost }: { client: any, weekDates: string[], posts: any[], onStatusChange: (postId: string, status: string) => void, onPriorityChange: (postId: string, priority: string) => void, onNotesChange: (postId: string, notes: string) => void, onEditPost: (post: any) => void, onAddPost: (date: string, clientId: string) => void, onMovePost: (postId: string, newDate: string, newClientId: string) => void, onEditClient: (client: any) => void, draggedPost: any }) => {
   const getPostsForDay = (clientId: string, date: string) => {
     return posts.filter(post => post.clientId === clientId && post.date === date)
   }
@@ -957,7 +1038,13 @@ const ClientRowTimeline = ({ client, weekDates, posts, onStatusChange, onPriorit
     <div className="client-row">
       <div className="px-3 py-2">
         <div className="flex items-center space-x-2 mb-1">
-          <span className="font-medium text-primary-900">{client.name}</span>
+          <button 
+            onClick={() => onEditClient(client)}
+            className="font-medium text-primary-900 hover:text-primary-700 hover:underline cursor-pointer"
+            title="Click to edit client"
+          >
+            {client.name}
+          </button>
           {client.spreadsheetUrl && (
             <a 
               href={client.spreadsheetUrl} 
@@ -1012,7 +1099,7 @@ const ClientRowTimeline = ({ client, weekDates, posts, onStatusChange, onPriorit
   )
 }
 
-const ClientRowMonth = ({ client, monthDates, posts, onNotesChange }: { client: any, monthDates: string[], posts: any[], onNotesChange: (postId: string, notes: string) => void }) => {
+const ClientRowMonth = ({ client, monthDates, posts, onNotesChange, onEditClient }: { client: any, monthDates: string[], posts: any[], onNotesChange: (postId: string, notes: string) => void, onEditClient: (client: any) => void }) => {
   const getPostsForDay = (clientId: string, date: string) => {
     return posts.filter(post => post.clientId === clientId && post.date === date)
   }
@@ -1026,7 +1113,13 @@ const ClientRowMonth = ({ client, monthDates, posts, onNotesChange }: { client: 
     <div className="mb-4">
       <div className="px-3 py-2 bg-primary-100 border-b border-primary-900/20">
         <div className="flex items-center space-x-2 mb-1">
-          <span className="font-medium text-primary-900">{client.name}</span>
+          <button 
+            onClick={() => onEditClient(client)}
+            className="font-medium text-primary-900 hover:text-primary-700 hover:underline cursor-pointer"
+            title="Click to edit client"
+          >
+            {client.name}
+          </button>
           {client.spreadsheetUrl && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -1163,8 +1256,13 @@ export default function HomePage() {
   // Mobile states
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   
+  // Dropdown states
+  const [showDataDropdown, setShowDataDropdown] = useState(false)
+  
   // Modal states
   const [showAddClientModal, setShowAddClientModal] = useState(false)
+  const [showEditClientModal, setShowEditClientModal] = useState(false)
+  const [selectedClientForEdit, setSelectedClientForEdit] = useState(null)
   const [showAddPostModal, setShowAddPostModal] = useState(false)
   const [showEditPostModal, setShowEditPostModal] = useState(false)
   const [selectedPostForEdit, setSelectedPostForEdit] = useState(null)
@@ -1201,6 +1299,21 @@ export default function HomePage() {
     createDailyBackup()
     getAvailableBackups()
   }, [])
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Element
+      if (showDataDropdown && !target.closest('.data-dropdown')) {
+        setShowDataDropdown(false)
+      }
+    }
+
+    if (showDataDropdown) {
+      document.addEventListener('mousedown', handleClickOutside)
+      return () => document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [showDataDropdown])
   
   // Trigger autosave when clients or posts change
   useEffect(() => {
@@ -1634,6 +1747,22 @@ export default function HomePage() {
   const handleAddClient = (newClient: any) => {
     setClients(prev => [...prev, newClient])
   }
+
+  const handleUpdateClient = (updatedClient: any) => {
+    setClients(prev => prev.map(client => 
+      client.id === updatedClient.id ? updatedClient : client
+    ))
+  }
+
+  const handleDeleteClient = (clientId: string) => {
+    setClients(prev => prev.filter(client => client.id !== clientId))
+    setPosts(prev => prev.filter(post => post.clientId !== clientId))
+  }
+
+  const handleEditClient = (client: any) => {
+    setSelectedClientForEdit(client)
+    setShowEditClientModal(true)
+  }
   
   const handleAddPost = (newPost: any) => {
     setPosts(prev => [...prev, newPost])
@@ -1744,11 +1873,6 @@ export default function HomePage() {
                 Sign In
               </Button>
             </form>
-            <div className="mt-4 p-3 bg-gray-100 rounded text-xs text-gray-600">
-              <strong>Demo Credentials:</strong><br/>
-              Email: ruoxuan5910@gmail.com<br/>
-              Password: Artemisgoddess123#
-            </div>
           </CardContent>
         </Card>
       </div>
@@ -1762,29 +1886,41 @@ export default function HomePage() {
         <header className="bg-primary-100 border-b border-primary-900/20 px-4 sm:px-6 py-4">
           <div className="flex items-center justify-between flex-wrap gap-4">
             <h1 className="text-xl sm:text-2xl font-bold text-primary-900">Artemis Calendar</h1>
-            <div className="flex items-center space-x-2 sm:space-x-4 flex-wrap gap-2">
-            <div className="flex items-center space-x-2">
-              <select 
-                value={viewMode} 
-                onChange={(e) => setViewMode(e.target.value as 'all' | 'one')}
-                className="border border-primary-900/20 rounded-md px-3 py-1 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50 focus:border-primary-900"
-                aria-label="Select view mode"
+            <div className="flex items-center space-x-1 sm:space-x-2 flex-wrap gap-1">
+            <div className="flex items-center space-x-1 bg-amber-50/30 p-1 rounded-lg border border-amber-200/50">
+              <Button
+                variant={viewMode === 'all' ? 'default' : 'outline'}
+                onClick={() => setViewMode('all')}
+                className={`${viewMode === 'all' 
+                  ? 'bg-amber-700 text-white hover:bg-amber-800 border-amber-700' 
+                  : 'border-amber-400 text-amber-800 hover:bg-amber-100 hover:border-amber-500'} min-h-[44px] focus:outline-none focus:ring-2 focus:ring-amber-300/50 transition-colors`}
+                aria-label="Show all clients"
               >
-                <option value="all">Show All Clients</option>
-                <option value="one">Show One Client</option>
-              </select>
+                All Clients
+              </Button>
+              <Button
+                variant={viewMode === 'one' ? 'default' : 'outline'}
+                onClick={() => setViewMode('one')}
+                className={`${viewMode === 'one' 
+                  ? 'bg-amber-700 text-white hover:bg-amber-800 border-amber-700' 
+                  : 'border-amber-400 text-amber-800 hover:bg-amber-100 hover:border-amber-500'} min-h-[44px] focus:outline-none focus:ring-2 focus:ring-amber-300/50 transition-colors`}
+                aria-label="Show one client"
+              >
+                One Client
+              </Button>
               {viewMode === 'one' && (
-                <select
-                  value={selectedClientId}
-                  onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="border border-primary-900/20 rounded-md px-3 py-1 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50 focus:border-primary-900"
-                  aria-label="Select client to display"
-                >
-                  <option value="">Select Client...</option>
-                  {clients.map(client => (
-                    <option key={client.id} value={client.id}>{client.name}</option>
-                  ))}
-                </select>
+                <Select value={selectedClientId} onValueChange={setSelectedClientId}>
+                  <SelectTrigger className="w-auto border-amber-400 text-amber-800 hover:bg-amber-100 hover:border-amber-500 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-amber-300/50 px-3 transition-colors">
+                    <SelectValue placeholder="Select Client..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clients.map(client => (
+                      <SelectItem key={client.id} value={client.id}>
+                        {client.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
             </div>
             <button 
@@ -1794,23 +1930,80 @@ export default function HomePage() {
             >
               + Client
             </button>
-            <Button 
-              variant="outline"
-              onClick={handleExport}
-              className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
-              aria-label="Export calendar data"
-            >
-              Export
-            </Button>
-            <div className="relative">
+            
+            {/* Data Management Dropdown */}
+            <div className="relative data-dropdown">
               <Button 
                 variant="outline"
-                onClick={() => document.getElementById('importFile')?.click()}
-                className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
-                aria-label="Import calendar data"
+                onClick={() => setShowDataDropdown(!showDataDropdown)}
+                className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50 flex items-center space-x-2"
+                aria-label="Data management menu"
               >
-                Import
+                <span>Data</span>
+                <svg className={`w-4 h-4 transition-transform ${showDataDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
               </Button>
+              
+              {showDataDropdown && (
+                <div className="absolute right-0 mt-2 w-48 bg-white border border-primary-900/20 rounded-md shadow-lg z-50">
+                  <div className="py-1">
+                    <button
+                      onClick={() => {
+                        handleExport()
+                        setShowDataDropdown(false)
+                      }}
+                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-primary-50 hover:text-primary-900 flex items-center space-x-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
+                      </svg>
+                      <span>Export Data</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        document.getElementById('importFile')?.click()
+                        setShowDataDropdown(false)
+                      }}
+                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-primary-50 hover:text-primary-900 flex items-center space-x-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                      </svg>
+                      <span>Import Data</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        getAvailableBackups()
+                        setShowRestoreBackup(true)
+                        setShowDataDropdown(false)
+                      }}
+                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-primary-50 hover:text-primary-900 flex items-center space-x-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                      </svg>
+                      <span>Restore Backup</span>
+                    </button>
+                    <hr className="my-1 border-gray-200" />
+                    <button
+                      onClick={() => {
+                        setShowSettingsModal(true)
+                        setShowDataDropdown(false)
+                      }}
+                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-primary-50 hover:text-primary-900 flex items-center space-x-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      <span>Settings</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+              
+              {/* Hidden file input */}
               <input
                 id="importFile"
                 type="file"
@@ -1820,25 +2013,6 @@ export default function HomePage() {
                 aria-label="Select JSON file to import"
               />
             </div>
-            <Button 
-              variant="outline"
-              onClick={() => {
-                getAvailableBackups()
-                setShowRestoreBackup(true)
-              }}
-              className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
-              aria-label="Restore from backup"
-            >
-              Restore
-            </Button>
-            <Button 
-              variant="outline"
-              onClick={() => setShowSettingsModal(true)}
-              className="border-primary-900/20 text-primary-900 hover:bg-primary-900/10 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-primary-900/50"
-              aria-label="Open settings"
-            >
-              Settings
-            </Button>
             
             {/* Mobile menu toggle - visible only on mobile */}
             <Button 
@@ -1994,6 +2168,7 @@ export default function HomePage() {
                     onEditPost={handleEditPost}
                     onAddPost={handleAddPostToDate}
                     onMovePost={handleMovePost}
+                    onEditClient={handleEditClient}
                     draggedPost={draggedPost}
                   />
                 ))}
@@ -2031,6 +2206,7 @@ export default function HomePage() {
                     monthDates={monthData.dates} 
                     posts={posts}
                     onNotesChange={handleNotesChange}
+                    onEditClient={handleEditClient}
                   />
                 ))}
               </div>
@@ -2099,6 +2275,14 @@ export default function HomePage() {
         isOpen={showAddClientModal}
         onClose={() => setShowAddClientModal(false)}
         onAddClient={handleAddClient}
+      />
+      
+      <EditClientModal 
+        isOpen={showEditClientModal}
+        onClose={() => setShowEditClientModal(false)}
+        onUpdateClient={handleUpdateClient}
+        onDeleteClient={handleDeleteClient}
+        client={selectedClientForEdit}
       />
       
       <AddPostModal 
